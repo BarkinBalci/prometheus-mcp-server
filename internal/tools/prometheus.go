@@ -1,6 +1,8 @@
 package tools
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -40,7 +42,7 @@ func Connect(cfg config.Config) (*Prometheus, error) {
 	if err != nil {
 		return nil, errors.New("invalid PROM_MCP_URL")
 	}
-	return &Prometheus{API: v1.NewAPI(client), cfg: cfg}, nil
+	return &Prometheus{API: v1.NewAPI(errorClient{client}), cfg: cfg}, nil
 }
 
 // Timeout is the evaluation timeout sent with every query.
@@ -59,4 +61,24 @@ func (p *Prometheus) Limit(requested, fallback int) int {
 // whether there are more. Versions without the parameter ignore it.
 func FetchLimit(limit int) v1.Option {
 	return v1.WithLimit(uint64(max(limit, 0)) + 1)
+}
+
+// errorClient returns the error Prometheus describes in any failed response,
+// such as a query timeout. The API library reads it only from a 400 or 422.
+type errorClient struct{ api.Client }
+
+// Do sends req and decodes the error of a failed response.
+func (c errorClient) Do(ctx context.Context, req *http.Request) (*http.Response, []byte, error) {
+	resp, body, err := c.Client.Do(ctx, req)
+	if err != nil || resp.StatusCode < http.StatusBadRequest {
+		return resp, body, err
+	}
+	var failure struct {
+		Type v1.ErrorType `json:"errorType"`
+		Msg  string       `json:"error"`
+	}
+	if json.Unmarshal(body, &failure) == nil && failure.Type != "" {
+		err = &v1.Error{Type: failure.Type, Msg: failure.Msg}
+	}
+	return resp, body, err
 }
