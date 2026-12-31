@@ -1,0 +1,52 @@
+version: "2"
+
+run:
+  build-tags: [integration] # lint the integration tests too
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - contextcheck
+    - copyloopvar
+    - errorlint
+    - forbidigo
+    - gosec
+    - misspell
+    - nilerr
+    - noctx
+    - revive
+    - unparam
+    - usestdlibvars
+  settings:
+    forbidigo:
+      # The server never writes, and every request passes the endpoint allowlist (AGENTS.md).
+      forbid:
+        - pattern: ^.*\.(DeleteSeries|CleanTombstones|Snapshot)$
+          msg: admin method; the server is read-only
+        - pattern: ^http\.(Get|Head|Post|PostForm|DefaultClient)$
+          msg: send requests through tools.Prometheus, which applies the endpoint allowlist
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments
+        - name: var-naming
+        - name: indent-error-flow
+        - name: error-strings
+        - name: error-return
+        - name: receiver-naming
+        - name: unused-parameter
+    misspell:
+      locale: US
+  exclusions:
+    rules:
+      - path: ^test/
+        linters: [forbidigo, gosec, noctx]
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes: [github.com/BarkinBalci/prometheus-mcp-server]
